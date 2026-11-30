@@ -1,4 +1,3 @@
-
 pluginManagement {
     repositories {
         google()
@@ -16,4 +15,5 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "DEV-RIDD-JOKER-V2"
+
 include(":app")
