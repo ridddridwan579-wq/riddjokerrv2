@@ -1,4 +1,3 @@
-
 package com.devridd.jokerv2.ui.settings
 
 import androidx.compose.foundation.background
@@ -14,6 +13,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.devridd.jokerv2.data.local.PreferencesManager
 import com.devridd.jokerv2.ui.theme.*
+import kotlinx.coroutines.launch
 
 @Composable
 fun SettingsScreen() {
@@ -21,6 +21,7 @@ fun SettingsScreen() {
     val preferences = remember {
         PreferencesManager(context)
     }
+
     val scope = rememberCoroutineScope()
 
     val autoAnswer by preferences.autoAnswer.collectAsState(initial = false)
@@ -54,9 +55,7 @@ fun SettingsScreen() {
                 description = "Aktifkan bantuan jawaban untuk latihan belajar",
                 checked = autoAnswer,
                 onCheckedChange = {
-                    kotlinx.coroutines.CoroutineScope(
-                        kotlinx.coroutines.Dispatchers.IO
-                    ).launch {
+                    scope.launch {
                         preferences.setAutoAnswer(it)
                     }
                 }
@@ -69,9 +68,7 @@ fun SettingsScreen() {
                 description = "Aktifkan tombol asisten mengambang",
                 checked = floatingEnabled,
                 onCheckedChange = {
-                    kotlinx.coroutines.CoroutineScope(
-                        kotlinx.coroutines.Dispatchers.IO
-                    ).launch {
+                    scope.launch {
                         preferences.setFloatingEnabled(it)
                     }
                 }
@@ -94,9 +91,7 @@ fun SettingsScreen() {
             ) {
                 Button(
                     onClick = {
-                        kotlinx.coroutines.CoroutineScope(
-                            kotlinx.coroutines.Dispatchers.IO
-                        ).launch {
+                        scope.launch {
                             preferences.setAiProvider("Gemini")
                         }
                     },
@@ -113,9 +108,7 @@ fun SettingsScreen() {
 
                 Button(
                     onClick = {
-                        kotlinx.coroutines.CoroutineScope(
-                            kotlinx.coroutines.Dispatchers.IO
-                        ).launch {
+                        scope.launch {
                             preferences.setAiProvider("OpenAI")
                         }
                     },
@@ -130,6 +123,8 @@ fun SettingsScreen() {
                     Text("OpenAI")
                 }
             }
+
+            Spacer(modifier = Modifier.height(8.dp))
 
             Text(
                 text = "Provider aktif: $aiProvider",
@@ -148,9 +143,7 @@ fun SettingsScreen() {
             Slider(
                 value = floatingAlpha,
                 onValueChange = {
-                    kotlinx.coroutines.CoroutineScope(
-                        kotlinx.coroutines.Dispatchers.IO
-                    ).launch {
+                    scope.launch {
                         preferences.setFloatingAlpha(it)
                     }
                 },
@@ -165,10 +158,12 @@ fun SettingsScreen() {
                 text = "DEV RIDD JOKER V2",
                 color = JokerGreen
             )
+
             Text(
                 text = "Versi aplikasi: 1.0",
                 color = JokerGray
             )
+
             Text(
                 text = "Pengaturan disimpan otomatis di perangkat.",
                 color = JokerGray
@@ -191,7 +186,9 @@ private fun SettingCard(
             containerColor = JokerSurface
         )
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
+        Column(
+            modifier = Modifier.padding(16.dp)
+        ) {
             Text(
                 text = title,
                 color = JokerGreen,
@@ -199,6 +196,7 @@ private fun SettingCard(
             )
 
             Spacer(modifier = Modifier.height(12.dp))
+
             content()
         }
     }
@@ -217,10 +215,16 @@ private fun SettingSwitch(
             .padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(title, color = JokerWhite)
+        Column(
+            modifier = Modifier.weight(1f)
+        ) {
             Text(
-                description,
+                text = title,
+                color = JokerWhite
+            )
+
+            Text(
+                text = description,
                 color = JokerGray,
                 style = MaterialTheme.typography.bodySmall
             )
