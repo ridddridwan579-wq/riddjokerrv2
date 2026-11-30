@@ -1,5 +1,3 @@
-import kotlinx.coroutines.launch
-
 package com.devridd.jokerv2.ui.history
 
 import androidx.compose.foundation.background
@@ -14,6 +12,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.devridd.jokerv2.JokerApplication
 import com.devridd.jokerv2.ui.theme.*
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -101,9 +102,7 @@ fun HistoryScreen() {
 
                             TextButton(
                                 onClick = {
-                                    kotlinx.coroutines.CoroutineScope(
-                                        kotlinx.coroutines.Dispatchers.IO
-                                    ).launch {
+                                    CoroutineScope(Dispatchers.IO).launch {
                                         database.historyDao()
                                             .deleteHistory(item.id)
                                     }
