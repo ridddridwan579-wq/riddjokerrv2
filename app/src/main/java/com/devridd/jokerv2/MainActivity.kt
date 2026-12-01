@@ -30,6 +30,7 @@ import com.devridd.jokerv2.ui.translate.TranslateScreen
 import com.devridd.jokerv2.ui.summary.SummaryScreen
 import com.devridd.jokerv2.ui.web.WebScreen
 import com.devridd.jokerv2.ui.floating.FloatingControlScreen
+import com.devridd.jokerv2.ui.theme.ThemeScreen
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -127,6 +128,7 @@ fun JokerApp() {
                     when (selectedFeature) {
                         "API SETTINGS" -> ApiSettingsScreen()
                         "GENERAL SETTINGS" -> SettingsScreen()
+                        "THEME SETTINGS" -> ThemeScreen()
 
                         else -> SettingsMenuScreen(
                             onOpenApi = {
@@ -134,6 +136,9 @@ fun JokerApp() {
                             },
                             onOpenGeneral = {
                                 selectedFeature = "GENERAL SETTINGS"
+                            },
+                            onOpenTheme = {
+                                selectedFeature = "THEME SETTINGS"
                             }
                         )
                     }
@@ -146,7 +151,8 @@ fun JokerApp() {
 @Composable
 fun SettingsMenuScreen(
     onOpenApi: () -> Unit,
-    onOpenGeneral: () -> Unit
+    onOpenGeneral: () -> Unit,
+    onOpenTheme: () -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -175,6 +181,12 @@ fun SettingsMenuScreen(
             "PENGATURAN UMUM",
             Icons.Default.Settings,
             onOpenGeneral
+        )
+
+        FeatureButton(
+            "TEMA APLIKASI",
+            Icons.Default.Palette,
+            onOpenTheme
         )
     }
 }
