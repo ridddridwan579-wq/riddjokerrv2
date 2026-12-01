@@ -11,16 +11,24 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.devridd.jokerv2.JokerApplication
+import com.devridd.jokerv2.data.local.HistoryEntity
 import com.devridd.jokerv2.data.local.PreferencesManager
 import com.devridd.jokerv2.data.local.SecureApiKeyStore
 import com.devridd.jokerv2.data.remote.AiRepository
 import com.devridd.jokerv2.ui.theme.*
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 fun SummaryScreen() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+
+    val database = remember {
+        (context.applicationContext as JokerApplication).database
+    }
 
     val preferences = remember { PreferencesManager(context) }
     val keyStore = remember { SecureApiKeyStore(context) }
@@ -39,6 +47,7 @@ fun SummaryScreen() {
     var summary by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf("") }
+    var savedMessage by remember { mutableStateOf("") }
 
     Column(
         modifier = Modifier
@@ -62,7 +71,10 @@ fun SummaryScreen() {
 
         OutlinedTextField(
             value = sourceText,
-            onValueChange = { sourceText = it },
+            onValueChange = {
+                sourceText = it
+                savedMessage = ""
+            },
             modifier = Modifier.fillMaxWidth(),
             label = { Text("Masukkan teks panjang") },
             minLines = 6
@@ -80,6 +92,7 @@ fun SummaryScreen() {
                     loading = true
                     summary = ""
                     errorMessage = ""
+                    savedMessage = ""
 
                     val prompt = """
                         Ringkas teks berikut dalam bahasa yang sama.
@@ -98,7 +111,26 @@ fun SummaryScreen() {
                         )
 
                         result.fold(
-                            onSuccess = { summary = it },
+                            onSuccess = { resultText ->
+                                summary = resultText
+
+                                try {
+                                    withContext(Dispatchers.IO) {
+                                        database.historyDao().insertHistory(
+                                            HistoryEntity(
+                                                title = "Ringkasan teks",
+                                                content = resultText,
+                                                type = "SUMMARY"
+                                            )
+                                        )
+                                    }
+                                    savedMessage =
+                                        "Rangkuman berhasil disimpan ke History."
+                                } catch (e: Exception) {
+                                    errorMessage =
+                                        "Rangkuman berhasil, tetapi gagal disimpan ke History."
+                                }
+                            },
                             onFailure = {
                                 errorMessage = it.message
                                     ?: "Gagal membuat rangkuman."
@@ -123,6 +155,11 @@ fun SummaryScreen() {
         if (errorMessage.isNotBlank()) {
             Spacer(Modifier.height(12.dp))
             Text(errorMessage, color = JokerRed)
+        }
+
+        if (savedMessage.isNotBlank()) {
+            Spacer(Modifier.height(8.dp))
+            Text(savedMessage, color = JokerGreen)
         }
 
         Spacer(Modifier.height(18.dp))
@@ -159,6 +196,7 @@ fun SummaryScreen() {
                 sourceText = ""
                 summary = ""
                 errorMessage = ""
+                savedMessage = ""
             },
             modifier = Modifier.fillMaxWidth()
         ) {
