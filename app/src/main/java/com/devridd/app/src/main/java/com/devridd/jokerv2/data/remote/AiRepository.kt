@@ -1,364 +1,156 @@
+package com.devridd.jokerv2.data.remote
 
-package com.devridd.jokerv2.ui.scan
-
-import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
-import com.devridd.jokerv2.JokerApplication
-import com.devridd.jokerv2.data.local.HistoryEntity
-import com.devridd.jokerv2.data.local.PreferencesManager
-import com.devridd.jokerv2.data.remote.AiRepository
-import com.devridd.jokerv2.data.remote.SecureApiKeyStore
-import com.devridd.jokerv2.ui.theme.*
-import com.google.mlkit.vision.common.InputImage
-import com.google.mlkit.vision.text.TextRecognition
-import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
 
-@Composable
-fun ScanScreen() {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
+class AiRepository(
+    private val apiKeyProvider: (String) -> String?
+) {
 
-    val database = remember {
-        (context.applicationContext as JokerApplication).database
-    }
+    suspend fun ask(
+        provider: String,
+        question: String
+    ): Result<String> = withContext(Dispatchers.IO) {
 
-    val preferences = remember {
-        PreferencesManager(context)
-    }
+        try {
+            val apiKey = apiKeyProvider(provider)
 
-    val apiKeyStore = remember {
-        SecureApiKeyStore(context)
-    }
+            if (apiKey.isNullOrBlank()) {
+                throw Exception("API Key $provider belum diatur.")
+            }
 
-    val repository = remember {
-        AiRepository { provider ->
-            apiKeyStore.getApiKey(provider)
+            val result = if (provider.equals("OpenAI", true)) {
+                askOpenAI(apiKey, question)
+            } else {
+                askGemini(apiKey, question)
+            }
+
+            Result.success(result)
+
+        } catch (e: Exception) {
+            Result.failure(e)
         }
     }
 
-    val provider by preferences.aiProvider.collectAsState(
-        initial = "Gemini"
-    )
-
-    val autoAnswer by preferences.autoAnswer.collectAsState(
-        initial = false
-    )
-
-    var selectedImage by remember {
-        mutableStateOf<Uri?>(null)
-    }
-    var recognizedText by remember {
-        mutableStateOf("")
-    }
-    var answerText by remember {
-        mutableStateOf("")
-    }
-    var loading by remember {
-        mutableStateOf(false)
-    }
-    var answering by remember {
-        mutableStateOf(false)
-    }
-    var errorMessage by remember {
-        mutableStateOf("")
-    }
-    var savedMessage by remember {
-        mutableStateOf("")
-    }
-
-    val recognizer = remember {
-        TextRecognition.getClient(
-            TextRecognizerOptions.DEFAULT_OPTIONS
+    private fun askGemini(
+        apiKey: String,
+        question: String
+    ): String {
+        val url = URL(
+            "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=$apiKey"
         )
-    }
 
-    DisposableEffect(Unit) {
-        onDispose {
-            recognizer.close()
-        }
-    }
-
-    fun answerQuestion(question: String) {
-        if (question.isBlank()) return
-
-        answering = true
-        answerText = ""
-        errorMessage = ""
-
-        scope.launch {
-            val result = repository.ask(
-                provider,
-                "Jawab soal berikut dengan benar dan jelaskan langkah-langkahnya secara singkat:\n\n$question"
-            )
-
-            result.onSuccess { answer ->
-                answerText = answer
-
-                try {
-                    withContext(Dispatchers.IO) {
-                        database.historyDao().insertHistory(
-                            HistoryEntity(
-                                title = "Jawaban AI dari Scan",
-                                content = "SOAL:\n$question\n\nJAWABAN:\n$answer",
-                                type = "AUTO ANSWER"
-                            )
+        val body = JSONObject().apply {
+            put(
+                "contents",
+                JSONArray().put(
+                    JSONObject().put(
+                        "parts",
+                        JSONArray().put(
+                            JSONObject().put("text", question)
                         )
-                    }
-                    savedMessage = "Soal dan jawaban berhasil disimpan ke History."
-                } catch (_: Exception) {
-                    savedMessage = "Jawaban berhasil, tetapi gagal disimpan ke History."
-                }
-            }.onFailure { error ->
-                errorMessage = error.message
-                    ?: "Gagal mendapatkan jawaban AI."
-            }
-
-            answering = false
-        }
-    }
-
-    val imagePicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
-    ) { uri ->
-        if (uri != null) {
-            selectedImage = uri
-            recognizedText = ""
-            answerText = ""
-            errorMessage = ""
-            savedMessage = ""
-            loading = true
-
-            try {
-                val image = InputImage.fromFilePath(context, uri)
-
-                recognizer.process(image)
-                    .addOnSuccessListener { result ->
-                        recognizedText = result.text
-
-                        if (result.text.isBlank()) {
-                            errorMessage = "Tidak ada teks yang berhasil dibaca."
-                            loading = false
-                        } else {
-                            scope.launch {
-                                try {
-                                    withContext(Dispatchers.IO) {
-                                        database.historyDao().insertHistory(
-                                            HistoryEntity(
-                                                title = "Scan OCR",
-                                                content = result.text,
-                                                type = "SCAN OCR"
-                                            )
-                                        )
-                                    }
-                                    savedMessage = "Hasil scan berhasil disimpan ke History."
-                                } catch (_: Exception) {
-                                    savedMessage = "Teks terbaca, tetapi gagal disimpan ke History."
-                                }
-
-                                loading = false
-
-                                if (autoAnswer) {
-                                    answerQuestion(result.text)
-                                }
-                            }
-                        }
-                    }
-                    .addOnFailureListener { error ->
-                        errorMessage = error.message
-                            ?: "Gagal membaca gambar."
-                        loading = false
-                    }
-            } catch (error: Exception) {
-                errorMessage = error.message
-                    ?: "Gambar tidak dapat dibuka."
-                loading = false
-            }
-        }
-    }
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(JokerBackground)
-            .verticalScroll(rememberScrollState())
-            .padding(16.dp)
-    ) {
-        Text(
-            text = "SCAN OCR",
-            style = MaterialTheme.typography.headlineMedium,
-            color = JokerGreen
-        )
-
-        Text(
-            text = "Scan gambar dan jawab soal otomatis menggunakan AI.",
-            color = JokerGray
-        )
-
-        Spacer(Modifier.height(12.dp))
-
-        Card(
-            colors = CardDefaults.cardColors(
-                containerColor = JokerSurface
-            ),
-            shape = RoundedCornerShape(12.dp)
-        ) {
-            Column(Modifier.padding(12.dp)) {
-                Text(
-                    text = "AUTO ANSWER",
-                    color = JokerGreen,
-                    style = MaterialTheme.typography.titleMedium
+                    )
                 )
-                Text(
-                    text = if (autoAnswer)
-                        "Aktif: AI otomatis menjawab setelah scan."
-                    else
-                        "Nonaktif: hasil scan hanya menampilkan teks.",
-                    color = JokerWhite
-                )
-                Text(
-                    text = "Provider AI: $provider",
-                    color = JokerGray
-                )
-            }
-        }
-
-        Spacer(Modifier.height(16.dp))
-
-        Button(
-            onClick = {
-                imagePicker.launch("image/*")
-            },
-            modifier = Modifier.fillMaxWidth(),
-            enabled = !loading && !answering
-        ) {
-            Text("PILIH GAMBAR DARI GALERI")
-        }
-
-        Spacer(Modifier.height(16.dp))
-
-        if (selectedImage != null) {
-            Text(
-                text = "Gambar berhasil dipilih.",
-                color = JokerGreen
             )
         }
 
-        if (loading) {
-            CircularProgressIndicator(color = JokerGreen)
-            Text("Sedang membaca teks...", color = JokerGray)
-        }
+        val response = request(url, body)
 
-        if (answering) {
-            Spacer(Modifier.height(12.dp))
-            CircularProgressIndicator(color = JokerGreen)
-            Text("AI sedang menjawab soal...", color = JokerGray)
-        }
+        return response
+            .getJSONArray("candidates")
+            .getJSONObject(0)
+            .getJSONObject("content")
+            .getJSONArray("parts")
+            .getJSONObject(0)
+            .getString("text")
+    }
 
-        if (errorMessage.isNotBlank()) {
-            Spacer(Modifier.height(12.dp))
-            Text(errorMessage, color = JokerRed)
-        }
+    private fun askOpenAI(
+        apiKey: String,
+        question: String
+    ): String {
+        val url = URL("https://api.openai.com/v1/chat/completions")
 
-        if (savedMessage.isNotBlank()) {
-            Spacer(Modifier.height(8.dp))
-            Text(savedMessage, color = JokerGreen)
-        }
-
-        Spacer(Modifier.height(16.dp))
-
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = JokerSurface
+        val body = JSONObject().apply {
+            put("model", "gpt-4o-mini")
+            put(
+                "messages",
+                JSONArray().put(
+                    JSONObject().apply {
+                        put("role", "user")
+                        put("content", question)
+                    }
+                )
             )
-        ) {
-            Column(Modifier.padding(16.dp)) {
-                Text(
-                    text = "HASIL PEMBACAAN",
-                    color = JokerGreen,
-                    style = MaterialTheme.typography.titleMedium
-                )
-
-                Spacer(Modifier.height(12.dp))
-
-                Text(
-                    text = recognizedText.ifBlank {
-                        "Hasil teks akan muncul di sini."
-                    },
-                    color = JokerWhite
-                )
-            }
         }
 
-        Spacer(Modifier.height(12.dp))
+        val response = request(
+            url,
+            body,
+            apiKey
+        )
 
-        if (recognizedText.isNotBlank() && !autoAnswer) {
-            Button(
-                onClick = {
-                    answerQuestion(recognizedText)
-                },
-                modifier = Modifier.fillMaxWidth(),
-                enabled = !answering
-            ) {
-                Text("JAWAB DENGAN AI")
-            }
-        }
+        return response
+            .getJSONArray("choices")
+            .getJSONObject(0)
+            .getJSONObject("message")
+            .getString("content")
+    }
 
-        if (answerText.isNotBlank()) {
-            Spacer(Modifier.height(12.dp))
+    private fun request(
+        url: URL,
+        body: JSONObject,
+        apiKey: String? = null
+    ): JSONObject {
 
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = JokerSurface
+        val connection = url.openConnection() as HttpURLConnection
+
+        try {
+            connection.requestMethod = "POST"
+            connection.connectTimeout = 30000
+            connection.readTimeout = 30000
+            connection.doOutput = true
+
+            connection.setRequestProperty(
+                "Content-Type",
+                "application/json"
+            )
+
+            if (apiKey != null) {
+                connection.setRequestProperty(
+                    "Authorization",
+                    "Bearer $apiKey"
                 )
-            ) {
-                Column(Modifier.padding(16.dp)) {
-                    Text(
-                        text = "JAWABAN AI",
-                        color = JokerGreen,
-                        style = MaterialTheme.typography.titleMedium
-                    )
-
-                    Spacer(Modifier.height(12.dp))
-
-                    Text(
-                        text = answerText,
-                        color = JokerWhite
-                    )
-                }
             }
-        }
 
-        Spacer(Modifier.height(12.dp))
+            connection.outputStream.use {
+                it.write(body.toString().toByteArray(Charsets.UTF_8))
+            }
 
-        OutlinedButton(
-            onClick = {
-                recognizedText = ""
-                answerText = ""
-                errorMessage = ""
-                savedMessage = ""
-                selectedImage = null
-            },
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text("BERSIHKAN HASIL")
+            val status = connection.responseCode
+
+            val stream = if (status in 200..299) {
+                connection.inputStream
+            } else {
+                connection.errorStream
+            }
+
+            val responseText = stream.bufferedReader().use {
+                it.readText()
+            }
+
+            if (status !in 200..299) {
+                throw Exception("API Error ($status): $responseText")
+            }
+
+            return JSONObject(responseText)
+
+        } finally {
+            connection.disconnect()
         }
     }
 }
