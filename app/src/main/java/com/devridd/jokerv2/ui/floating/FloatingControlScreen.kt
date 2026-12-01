@@ -4,6 +4,7 @@ package com.devridd.jokerv2.ui.floating
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
+import androidx.activity.compose.LifecycleEventEffect
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -27,6 +28,10 @@ fun FloatingControlScreen() {
         mutableStateOf(false)
     }
 
+    LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+        hasPermission = Settings.canDrawOverlays(context)
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -34,12 +39,19 @@ fun FloatingControlScreen() {
             .padding(16.dp)
     ) {
         Text(
-            text = "FLOATING ASSISTANT",
+            "FLOATING ASSISTANT",
             style = MaterialTheme.typography.headlineSmall,
             color = JokerGreen
         )
 
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(8.dp))
+
+        Text(
+            "Tampilkan panel JOKER di atas aplikasi lain.",
+            color = JokerGray
+        )
+
+        Spacer(Modifier.height(16.dp))
 
         Card(
             colors = CardDefaults.cardColors(
@@ -48,10 +60,7 @@ fun FloatingControlScreen() {
             shape = RoundedCornerShape(16.dp)
         ) {
             Column(Modifier.padding(16.dp)) {
-                Text(
-                    "IZIN OVERLAY",
-                    color = JokerGreen
-                )
+                Text("IZIN OVERLAY", color = JokerGreen)
 
                 Spacer(Modifier.height(8.dp))
 
@@ -59,7 +68,7 @@ fun FloatingControlScreen() {
                     if (hasPermission)
                         "Izin overlay sudah diberikan."
                     else
-                        "Izin diperlukan agar tombol floating bisa muncul.",
+                        "Berikan izin agar floating dapat muncul.",
                     color = JokerGray
                 )
 
@@ -99,10 +108,7 @@ fun FloatingControlScreen() {
             shape = RoundedCornerShape(16.dp)
         ) {
             Column(Modifier.padding(16.dp)) {
-                Text(
-                    "KONTROL FLOATING",
-                    color = JokerGreen
-                )
+                Text("KONTROL FLOATING", color = JokerGreen)
 
                 Spacer(Modifier.height(12.dp))
 
@@ -112,13 +118,17 @@ fun FloatingControlScreen() {
                             Settings.canDrawOverlays(context)
 
                         if (hasPermission) {
-                            context.startService(
-                                Intent(
-                                    context,
-                                    FloatingService::class.java
+                            try {
+                                context.startService(
+                                    Intent(
+                                        context,
+                                        FloatingService::class.java
+                                    )
                                 )
-                            )
-                            running = true
+                                running = true
+                            } catch (e: Exception) {
+                                running = false
+                            }
                         }
                     },
                     enabled = hasPermission && !running,
@@ -146,10 +156,8 @@ fun FloatingControlScreen() {
                 Spacer(Modifier.height(8.dp))
 
                 Text(
-                    if (running)
-                        "Status: AKTIF"
-                    else
-                        "Status: NONAKTIF",
+                    if (running) "Status: AKTIF"
+                    else "Status: NONAKTIF",
                     color = if (running) JokerGreen else JokerGray
                 )
             }
