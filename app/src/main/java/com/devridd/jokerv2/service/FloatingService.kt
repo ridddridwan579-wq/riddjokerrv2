@@ -16,6 +16,7 @@ import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import com.devridd.jokerv2.MainActivity
 import com.devridd.jokerv2.data.local.PreferencesManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -113,7 +114,9 @@ class FloatingService : Service() {
         val button = makeText(text, 13f, white).apply {
             background = rounded(surface, 12)
             isClickable = true
-            setOnClickListener { action() }
+            setOnClickListener {
+                action()
+            }
         }
 
         panel.addView(
@@ -156,8 +159,13 @@ class FloatingService : Service() {
             visibility = View.GONE
         }
 
-        panel.addView(makeText("DEV RIDD JOKER", 16f, green))
-        panel.addView(makeText("FLOATING ASSISTANT", 11f, Color.LTGRAY))
+        panel.addView(
+            makeText("DEV RIDD JOKER", 16f, green)
+        )
+
+        panel.addView(
+            makeText("FLOATING ASSISTANT", 11f, Color.LTGRAY)
+        )
 
         addPanelButton(panel, "BUKA APLIKASI JOKER") {
             openJoker()
@@ -230,11 +238,14 @@ class FloatingService : Service() {
                         windowManager.updateViewLayout(root, params)
                     } catch (_: Exception) {
                     }
+
                     true
                 }
 
                 MotionEvent.ACTION_UP -> {
-                    if (!moved) togglePanel(panel)
+                    if (!moved) {
+                        togglePanel(panel)
+                    }
                     true
                 }
 
@@ -281,10 +292,11 @@ class FloatingService : Service() {
         try {
             val intent = Intent(
                 this,
-                com.devridd.jokerv2.MainActivity::class.java
+                MainActivity::class.java
             ).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
+
             startActivity(intent)
         } catch (_: Exception) {
             Toast.makeText(
@@ -300,15 +312,19 @@ class FloatingService : Service() {
             addCategory(Intent.CATEGORY_HOME)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
+
         startActivity(intent)
     }
 
     override fun onDestroy() {
-        serviceScope.cancel()
-
-        serviceScope.launch {
-            preferences.setFloatingEnabled(false)
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            try {
+                preferences.setFloatingEnabled(false)
+            } catch (_: Exception) {
+            }
         }
+
+        serviceScope.cancel()
 
         floatingView?.let {
             try {
