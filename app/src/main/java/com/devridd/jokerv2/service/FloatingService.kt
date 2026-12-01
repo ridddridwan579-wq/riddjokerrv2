@@ -6,8 +6,10 @@ import android.content.Intent
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
+import android.net.Uri
 import android.os.Build
 import android.os.IBinder
+import android.provider.Settings
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -15,14 +17,13 @@ import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
-import android.view.WindowManager.LayoutParams
 import kotlin.math.abs
 
 class FloatingService : Service() {
 
     private lateinit var windowManager: WindowManager
     private var floatingView: LinearLayout? = null
-    private var windowParams: LayoutParams? = null
+    private var windowParams: WindowManager.LayoutParams? = null
     private var expanded = false
 
     private var initialX = 0
@@ -38,7 +39,20 @@ class FloatingService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
+
+        if (!Settings.canDrawOverlays(this)) {
+            Toast.makeText(
+                this,
+                "Izin overlay belum diberikan.",
+                Toast.LENGTH_LONG
+            ).show()
+            stopSelf()
+            return
+        }
+
+        windowManager =
+            getSystemService(WINDOW_SERVICE) as WindowManager
+
         showFloatingPanel()
     }
 
@@ -75,7 +89,9 @@ class FloatingService : Service() {
         val button = makeText(text, 13f, white).apply {
             background = rounded(surface, 12)
             isClickable = true
-            setOnClickListener { action() }
+            setOnClickListener {
+                action()
+            }
         }
 
         panel.addView(
@@ -117,8 +133,13 @@ class FloatingService : Service() {
             visibility = View.GONE
         }
 
-        panel.addView(makeText("DEV RIDD JOKER", 16f, green))
-        panel.addView(makeText("FLOATING ASSISTANT", 11f, Color.LTGRAY))
+        panel.addView(
+            makeText("DEV RIDD JOKER", 16f, green)
+        )
+
+        panel.addView(
+            makeText("FLOATING ASSISTANT", 11f, Color.LTGRAY)
+        )
 
         addPanelButton(panel, "BUKA APLIKASI JOKER") {
             openJoker()
@@ -148,16 +169,16 @@ class FloatingService : Service() {
 
         val windowType =
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                LayoutParams.TYPE_APPLICATION_OVERLAY
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
             } else {
-                LayoutParams.TYPE_PHONE
+                WindowManager.LayoutParams.TYPE_PHONE
             }
 
-        val params = LayoutParams(
+        val params = WindowManager.LayoutParams(
             dp(58),
-            LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
             windowType,
-            LayoutParams.FLAG_NOT_FOCUSABLE,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
@@ -165,9 +186,8 @@ class FloatingService : Service() {
             y = dp(200)
         }
 
-        bubble.setOnTouchListener { view, event ->
+        bubble.setOnTouchListener { _, event ->
             when (event.action) {
-
                 MotionEvent.ACTION_DOWN -> {
                     initialX = params.x
                     initialY = params.y
@@ -185,8 +205,8 @@ class FloatingService : Service() {
                         moved = true
                     }
 
-                    params.x = initialX + dx
-                    params.y = initialY + dy
+                    params.x = (initialX + dx).coerceAtLeast(0)
+                    params.y = (initialY + dy).coerceAtLeast(0)
 
                     try {
                         windowManager.updateViewLayout(root, params)
@@ -244,11 +264,20 @@ class FloatingService : Service() {
 
     private fun openJoker() {
         try {
-            val intent = Intent(this, com.devridd.jokerv2.MainActivity::class.java)
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            val intent = Intent(
+                this,
+                com.devridd.jokerv2.MainActivity::class.java
+            ).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+
             startActivity(intent)
         } catch (_: Exception) {
-            Toast.makeText(this, "Gagal membuka JOKER", Toast.LENGTH_SHORT).show()
+            Toast.makeText(
+                this,
+                "Gagal membuka JOKER",
+                Toast.LENGTH_SHORT
+            ).show()
         }
     }
 
@@ -257,6 +286,7 @@ class FloatingService : Service() {
             addCategory(Intent.CATEGORY_HOME)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
+
         startActivity(intent)
     }
 
