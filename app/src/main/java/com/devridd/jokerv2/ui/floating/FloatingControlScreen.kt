@@ -15,20 +15,31 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import com.devridd.jokerv2.data.local.PreferencesManager
 import com.devridd.jokerv2.service.FloatingService
 import com.devridd.jokerv2.ui.theme.*
+import kotlinx.coroutines.launch
 
 @Composable
 fun FloatingControlScreen() {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val scope = rememberCoroutineScope()
+
+    val preferences = remember {
+        PreferencesManager(context)
+    }
+
+    val floatingEnabled by preferences.floatingEnabled.collectAsState(
+        initial = false
+    )
 
     var hasPermission by remember {
         mutableStateOf(Settings.canDrawOverlays(context))
     }
 
-    var running by remember {
-        mutableStateOf(false)
+    var message by remember {
+        mutableStateOf("")
     }
 
     DisposableEffect(lifecycleOwner) {
@@ -103,6 +114,11 @@ fun FloatingControlScreen() {
                 OutlinedButton(
                     onClick = {
                         hasPermission = Settings.canDrawOverlays(context)
+                        message = if (hasPermission) {
+                            "Izin overlay tersedia."
+                        } else {
+                            "Izin overlay belum diberikan."
+                        }
                     },
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -128,18 +144,26 @@ fun FloatingControlScreen() {
                     onClick = {
                         hasPermission = Settings.canDrawOverlays(context)
 
-                        if (hasPermission) {
+                        if (!hasPermission) {
+                            message = "Aktifkan izin overlay terlebih dahulu."
+                        } else {
                             try {
                                 context.startService(
                                     Intent(context, FloatingService::class.java)
                                 )
-                                running = true
+
+                                scope.launch {
+                                    preferences.setFloatingEnabled(true)
+                                }
+
+                                message = "Floating Assistant diaktifkan."
                             } catch (e: Exception) {
-                                running = false
+                                message = e.message
+                                    ?: "Gagal mengaktifkan Floating Assistant."
                             }
                         }
                     },
-                    enabled = hasPermission && !running,
+                    enabled = hasPermission && !floatingEnabled,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text("AKTIFKAN FLOATING")
@@ -150,9 +174,14 @@ fun FloatingControlScreen() {
                         context.stopService(
                             Intent(context, FloatingService::class.java)
                         )
-                        running = false
+
+                        scope.launch {
+                            preferences.setFloatingEnabled(false)
+                        }
+
+                        message = "Floating Assistant dimatikan."
                     },
-                    enabled = running,
+                    enabled = floatingEnabled,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text("MATIKAN FLOATING")
@@ -161,10 +190,15 @@ fun FloatingControlScreen() {
                 Spacer(Modifier.height(8.dp))
 
                 Text(
-                    if (running) "Status: AKTIF"
+                    if (floatingEnabled) "Status: AKTIF"
                     else "Status: NONAKTIF",
-                    color = if (running) JokerGreen else JokerGray
+                    color = if (floatingEnabled) JokerGreen else JokerGray
                 )
+
+                if (message.isNotBlank()) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(message, color = JokerGray)
+                }
             }
         }
     }
