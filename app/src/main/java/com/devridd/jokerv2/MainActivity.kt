@@ -19,7 +19,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+
 import com.devridd.jokerv2.ui.theme.*
+import com.devridd.jokerv2.ui.chat.ChatScreen
 import com.devridd.jokerv2.ui.history.HistoryScreen
 import com.devridd.jokerv2.ui.stats.StatsScreen
 import com.devridd.jokerv2.ui.settings.SettingsScreen
@@ -45,7 +47,14 @@ fun JokerApp() {
         containerColor = JokerBackground,
         bottomBar = {
             NavigationBar(containerColor = JokerSurface) {
-                val tabs = listOf("Home", "Fitur", "History", "Statistik", "Settings")
+                val tabs = listOf(
+                    "Home",
+                    "Fitur",
+                    "History",
+                    "Statistik",
+                    "Settings"
+                )
+
                 val icons = listOf(
                     Icons.Default.Home,
                     Icons.Default.Apps,
@@ -77,12 +86,14 @@ fun JokerApp() {
             }
         }
     ) { padding ->
+
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
         ) {
             when (selectedTab) {
+
                 0 -> HomeScreen(
                     onOpenFeature = {
                         selectedTab = 1
@@ -100,20 +111,30 @@ fun JokerApp() {
                             selectedFeature = it
                         }
                     } else {
-                        FeatureDetailScreen(
-                            feature = selectedFeature,
-                            onBack = { selectedFeature = "" }
-                        )
+                        when (selectedFeature) {
+
+                            "AI CHAT" -> ChatScreen()
+
+                            else -> FeatureDetailScreen(
+                                feature = selectedFeature,
+                                onBack = {
+                                    selectedFeature = ""
+                                }
+                            )
+                        }
                     }
                 }
 
                 2 -> HistoryScreen()
+
                 3 -> StatsScreen()
 
                 4 -> {
                     when (selectedFeature) {
                         "API SETTINGS" -> ApiSettingsScreen()
+
                         "GENERAL SETTINGS" -> SettingsScreen()
+
                         else -> SettingsMenuScreen(
                             onOpenApi = {
                                 selectedFeature = "API SETTINGS"
@@ -149,7 +170,10 @@ fun SettingsMenuScreen(
             fontWeight = FontWeight.Bold
         )
 
-        Text("Atur aplikasi dan sambungan AI.", color = JokerGray)
+        Text(
+            "Atur aplikasi dan sambungan AI.",
+            color = JokerGray
+        )
 
         FeatureButton(
             "API SETTINGS - GEMINI / OPENAI",
@@ -184,23 +208,39 @@ fun HomeScreen(
             fontWeight = FontWeight.ExtraBold
         )
 
-        Text("FLOATING AI ASSISTANT V2", color = JokerGray, fontSize = 12.sp)
+        Text(
+            "FLOATING AI ASSISTANT V2",
+            color = JokerGray,
+            fontSize = 12.sp
+        )
 
         Card(
-            colors = CardDefaults.cardColors(containerColor = JokerSurface),
+            colors = CardDefaults.cardColors(
+                containerColor = JokerSurface
+            ),
             shape = RoundedCornerShape(18.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(Modifier.padding(18.dp)) {
-                Text("SYSTEM STATUS", color = JokerGreen, fontWeight = FontWeight.Bold)
+                Text(
+                    "SYSTEM STATUS",
+                    color = JokerGreen,
+                    fontWeight = FontWeight.Bold
+                )
+
                 Spacer(Modifier.height(12.dp))
+
                 Text("● APPLICATION ACTIVE", color = JokerWhite)
                 Text("● AI STATUS: CHECK API KEY", color = JokerGray)
                 Text("● FLOATING: INACTIVE", color = JokerGray)
             }
         }
 
-        Text("OVERVIEW", color = JokerGreen, fontWeight = FontWeight.Bold)
+        Text(
+            "OVERVIEW",
+            color = JokerGreen,
+            fontWeight = FontWeight.Bold
+        )
 
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             StatCard("JAWABAN", "0", Modifier.weight(1f))
@@ -212,13 +252,32 @@ fun HomeScreen(
             StatCard("ERROR", "0", Modifier.weight(1f))
         }
 
-        Text("PERMISSION CENTER", color = JokerGreen, fontWeight = FontWeight.Bold)
+        Text(
+            "PERMISSION CENTER",
+            color = JokerGreen,
+            fontWeight = FontWeight.Bold
+        )
 
-        PermissionCard("Accessibility Service", "Izin aksesibilitas belum diatur.")
-        PermissionCard("Display Over Other Apps", "Izin untuk Floating Assistant.")
-        PermissionCard("Notification Permission", "Izin notifikasi aplikasi.")
+        PermissionCard(
+            "Accessibility Service",
+            "Izin aksesibilitas belum diatur."
+        )
 
-        Text("QUICK ACCESS", color = JokerGreen, fontWeight = FontWeight.Bold)
+        PermissionCard(
+            "Display Over Other Apps",
+            "Izin untuk Floating Assistant."
+        )
+
+        PermissionCard(
+            "Notification Permission",
+            "Izin notifikasi aplikasi."
+        )
+
+        Text(
+            "QUICK ACCESS",
+            color = JokerGreen,
+            fontWeight = FontWeight.Bold
+        )
 
         FeatureButton("BUKA WEB", Icons.Default.Language) {
             onOpenFeature("AI WEB")
@@ -242,12 +301,16 @@ fun StatCard(
 ) {
     Card(
         modifier = modifier,
-        colors = CardDefaults.cardColors(containerColor = JokerSurface),
+        colors = CardDefaults.cardColors(
+            containerColor = JokerSurface
+        ),
         shape = RoundedCornerShape(16.dp)
     ) {
         Column(Modifier.padding(16.dp)) {
             Text(title, color = JokerGray, fontSize = 11.sp)
+
             Spacer(Modifier.height(8.dp))
+
             Text(
                 value,
                 color = JokerGreen,
@@ -259,18 +322,39 @@ fun StatCard(
 }
 
 @Composable
-fun PermissionCard(title: String, description: String) {
+fun PermissionCard(
+    title: String,
+    description: String
+) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = JokerSurface),
+        colors = CardDefaults.cardColors(
+            containerColor = JokerSurface
+        ),
         shape = RoundedCornerShape(14.dp)
     ) {
         Column(Modifier.padding(15.dp)) {
-            Text(title, color = JokerWhite, fontWeight = FontWeight.Bold)
+            Text(
+                title,
+                color = JokerWhite,
+                fontWeight = FontWeight.Bold
+            )
+
             Spacer(Modifier.height(4.dp))
-            Text(description, color = JokerGray, fontSize = 12.sp)
+
+            Text(
+                description,
+                color = JokerGray,
+                fontSize = 12.sp
+            )
+
             Spacer(Modifier.height(8.dp))
-            Text("BELUM DIPERIKSA", color = JokerGreen, fontSize = 11.sp)
+
+            Text(
+                "BELUM DIPERIKSA",
+                color = JokerGreen,
+                fontSize = 11.sp
+            )
         }
     }
 }
@@ -284,7 +368,9 @@ fun FeatureButton(
     Card(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = JokerSurface),
+        colors = CardDefaults.cardColors(
+            containerColor = JokerSurface
+        ),
         shape = RoundedCornerShape(14.dp)
     ) {
         Row(
@@ -293,10 +379,22 @@ fun FeatureButton(
                 .padding(16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(icon, contentDescription = title, tint = JokerGreen)
+            Icon(
+                icon,
+                contentDescription = title,
+                tint = JokerGreen
+            )
+
             Spacer(Modifier.width(12.dp))
-            Text(title, color = JokerWhite, fontWeight = FontWeight.SemiBold)
+
+            Text(
+                title,
+                color = JokerWhite,
+                fontWeight = FontWeight.SemiBold
+            )
+
             Spacer(Modifier.weight(1f))
+
             Icon(
                 Icons.Default.ChevronRight,
                 contentDescription = null,
@@ -307,7 +405,9 @@ fun FeatureButton(
 }
 
 @Composable
-fun FeaturesScreen(onFeatureClick: (String) -> Unit) {
+fun FeaturesScreen(
+    onFeatureClick: (String) -> Unit
+) {
     val features = listOf(
         "AI CHAT",
         "SCAN OCR",
@@ -332,10 +432,16 @@ fun FeaturesScreen(onFeatureClick: (String) -> Unit) {
             fontWeight = FontWeight.Bold
         )
 
-        Text("Pilih fitur yang ingin dibuka.", color = JokerGray)
+        Text(
+            "Pilih fitur yang ingin dibuka.",
+            color = JokerGray
+        )
 
         features.forEach { feature ->
-            FeatureButton(feature, Icons.Default.AutoAwesome) {
+            FeatureButton(
+                feature,
+                Icons.Default.AutoAwesome
+            ) {
                 onFeatureClick(feature)
             }
         }
@@ -354,8 +460,13 @@ fun FeatureDetailScreen(
             .padding(20.dp)
     ) {
         TextButton(onClick = onBack) {
-            Icon(Icons.Default.ArrowBack, contentDescription = null)
+            Icon(
+                Icons.Default.ArrowBack,
+                contentDescription = null
+            )
+
             Spacer(Modifier.width(8.dp))
+
             Text("KEMBALI")
         }
 
@@ -371,7 +482,7 @@ fun FeatureDetailScreen(
         Spacer(Modifier.height(12.dp))
 
         Text(
-            "Halaman fitur sudah bisa dibuka. Fungsi fitur ini akan kita hubungkan pada tahap berikutnya.",
+            "Halaman fitur ini belum dihubungkan.",
             color = JokerGray
         )
     }
