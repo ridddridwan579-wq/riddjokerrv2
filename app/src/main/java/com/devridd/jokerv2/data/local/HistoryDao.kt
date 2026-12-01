@@ -1,4 +1,3 @@
-
 package com.devridd.jokerv2.data.local
 
 import androidx.room.Dao
@@ -10,7 +9,7 @@ import kotlinx.coroutines.flow.Flow
 interface HistoryDao {
 
     @Insert
-    suspend fun insert(history: HistoryEntity)
+    suspend fun insertHistory(history: HistoryEntity)
 
     @Query("SELECT * FROM history ORDER BY createdAt DESC")
     fun getAllHistory(): Flow<List<HistoryEntity>>
