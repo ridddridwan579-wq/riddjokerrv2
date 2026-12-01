@@ -1,5 +1,9 @@
+
 package com.devridd.jokerv2.ui.settings
 
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -12,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.devridd.jokerv2.data.local.PreferencesManager
+import com.devridd.jokerv2.service.FloatingService
 import com.devridd.jokerv2.ui.theme.*
 import kotlinx.coroutines.launch
 
@@ -28,6 +33,8 @@ fun SettingsScreen() {
     val floatingEnabled by preferences.floatingEnabled.collectAsState(initial = false)
     val aiProvider by preferences.aiProvider.collectAsState(initial = "Gemini")
     val floatingAlpha by preferences.floatingAlpha.collectAsState(initial = 1f)
+
+    var message by remember { mutableStateOf("") }
 
     Column(
         modifier = Modifier
@@ -57,6 +64,7 @@ fun SettingsScreen() {
                 onCheckedChange = {
                     scope.launch {
                         preferences.setAutoAnswer(it)
+                        message = "Pengaturan Auto Answer disimpan."
                     }
                 }
             )
@@ -67,9 +75,36 @@ fun SettingsScreen() {
                 title = "Floating Assistant",
                 description = "Aktifkan tombol asisten mengambang",
                 checked = floatingEnabled,
-                onCheckedChange = {
-                    scope.launch {
-                        preferences.setFloatingEnabled(it)
+                onCheckedChange = { enabled ->
+                    if (enabled) {
+                        if (Settings.canDrawOverlays(context)) {
+                            try {
+                                context.startService(
+                                    Intent(context, FloatingService::class.java)
+                                )
+                                scope.launch {
+                                    preferences.setFloatingEnabled(true)
+                                    message = "Floating Assistant diaktifkan."
+                                }
+                            } catch (e: Exception) {
+                                message = e.message ?: "Gagal mengaktifkan Floating."
+                            }
+                        } else {
+                            message = "Izin overlay diperlukan. Silakan aktifkan izin."
+                            val intent = Intent(
+                                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                Uri.parse("package:${context.packageName}")
+                            )
+                            context.startActivity(intent)
+                        }
+                    } else {
+                        context.stopService(
+                            Intent(context, FloatingService::class.java)
+                        )
+                        scope.launch {
+                            preferences.setFloatingEnabled(false)
+                            message = "Floating Assistant dimatikan."
+                        }
                     }
                 }
             )
@@ -93,6 +128,7 @@ fun SettingsScreen() {
                     onClick = {
                         scope.launch {
                             preferences.setAiProvider("Gemini")
+                            message = "Provider Gemini dipilih."
                         }
                     },
                     modifier = Modifier.weight(1f),
@@ -110,6 +146,7 @@ fun SettingsScreen() {
                     onClick = {
                         scope.launch {
                             preferences.setAiProvider("OpenAI")
+                            message = "Provider OpenAI dipilih."
                         }
                     },
                     modifier = Modifier.weight(1f),
@@ -149,6 +186,17 @@ fun SettingsScreen() {
                 },
                 valueRange = 0.2f..1f
             )
+
+            Text(
+                text = "Pengaturan transparansi tersimpan.",
+                color = JokerGray,
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
+
+        if (message.isNotBlank()) {
+            Spacer(modifier = Modifier.height(12.dp))
+            Text(message, color = JokerGreen)
         }
 
         Spacer(modifier = Modifier.height(16.dp))
