@@ -1,3 +1,4 @@
+
 package com.devridd.jokerv2.ui.history
 
 import androidx.compose.foundation.background
@@ -12,8 +13,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.devridd.jokerv2.JokerApplication
 import com.devridd.jokerv2.ui.theme.*
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -23,10 +22,13 @@ import java.util.Locale
 fun HistoryScreen() {
     val context = LocalContext.current
     val database = (context.applicationContext as JokerApplication).database
+    val scope = rememberCoroutineScope()
 
     val history by database.historyDao()
         .getAllHistory()
         .collectAsState(initial = emptyList())
+
+    var showDeleteAllDialog by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -35,23 +37,35 @@ fun HistoryScreen() {
             .padding(16.dp)
     ) {
         Text(
-            text = "RIWAYAT AKTIVITAS",
+            "RIWAYAT AKTIVITAS",
             style = MaterialTheme.typography.headlineSmall,
             color = JokerGreen
         )
 
         Spacer(Modifier.height(8.dp))
 
-        Text(
-            text = "Riwayat aktivitas belajar yang tersimpan.",
-            color = JokerGray
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                "Total: ${history.size} aktivitas",
+                color = JokerGray
+            )
 
-        Spacer(Modifier.height(16.dp))
+            TextButton(
+                enabled = history.isNotEmpty(),
+                onClick = { showDeleteAllDialog = true }
+            ) {
+                Text("HAPUS SEMUA", color = JokerRed)
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
 
         if (history.isEmpty()) {
             Text(
-                text = "Belum ada riwayat aktivitas.",
+                "Belum ada riwayat aktivitas.",
                 color = JokerGray
             )
         } else {
@@ -66,31 +80,23 @@ fun HistoryScreen() {
                             containerColor = JokerSurface
                         )
                     ) {
-                        Column(
-                            modifier = Modifier.padding(14.dp)
-                        ) {
+                        Column(Modifier.padding(14.dp)) {
                             Text(
-                                text = item.title,
+                                item.title,
                                 color = JokerGreen,
                                 style = MaterialTheme.typography.titleMedium
                             )
 
                             Spacer(Modifier.height(6.dp))
 
-                            Text(
-                                text = item.content,
-                                color = JokerWhite
-                            )
+                            Text(item.content, color = JokerWhite)
 
                             Spacer(Modifier.height(8.dp))
 
-                            Text(
-                                text = item.type,
-                                color = JokerGray
-                            )
+                            Text(item.type, color = JokerGray)
 
                             Text(
-                                text = SimpleDateFormat(
+                                SimpleDateFormat(
                                     "dd MMM yyyy, HH:mm",
                                     Locale.getDefault()
                                 ).format(Date(item.createdAt)),
@@ -98,25 +104,47 @@ fun HistoryScreen() {
                                 style = MaterialTheme.typography.labelSmall
                             )
 
-                            Spacer(Modifier.height(8.dp))
-
                             TextButton(
                                 onClick = {
-                                    CoroutineScope(Dispatchers.IO).launch {
+                                    scope.launch {
                                         database.historyDao()
                                             .deleteHistory(item.id)
                                     }
                                 }
                             ) {
-                                Text(
-                                    "HAPUS RIWAYAT",
-                                    color = JokerRed
-                                )
+                                Text("HAPUS RIWAYAT", color = JokerRed)
                             }
                         }
                     }
                 }
             }
         }
+    }
+
+    if (showDeleteAllDialog) {
+        AlertDialog(
+            onDismissRequest = { showDeleteAllDialog = false },
+            title = { Text("Hapus semua riwayat?") },
+            text = { Text("Semua aktivitas yang tersimpan akan dihapus.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        scope.launch {
+                            database.historyDao().deleteAll()
+                            showDeleteAllDialog = false
+                        }
+                    }
+                ) {
+                    Text("HAPUS", color = JokerRed)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showDeleteAllDialog = false }
+                ) {
+                    Text("BATAL")
+                }
+            }
+        )
     }
 }
