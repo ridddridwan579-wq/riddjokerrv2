@@ -14,14 +14,24 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.devridd.jokerv2.JokerApplication
+import com.devridd.jokerv2.data.local.HistoryEntity
 import com.devridd.jokerv2.ui.theme.*
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 fun ScanScreen() {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    val database = remember {
+        (context.applicationContext as JokerApplication).database
+    }
 
     var selectedImage by remember {
         mutableStateOf<Uri?>(null)
@@ -33,6 +43,9 @@ fun ScanScreen() {
         mutableStateOf(false)
     }
     var errorMessage by remember {
+        mutableStateOf("")
+    }
+    var savedMessage by remember {
         mutableStateOf("")
     }
 
@@ -55,6 +68,7 @@ fun ScanScreen() {
             selectedImage = uri
             recognizedText = ""
             errorMessage = ""
+            savedMessage = ""
             loading = true
 
             try {
@@ -66,10 +80,31 @@ fun ScanScreen() {
                 recognizer.process(image)
                     .addOnSuccessListener { result ->
                         recognizedText = result.text
+
                         if (result.text.isBlank()) {
                             errorMessage =
                                 "Tidak ada teks yang berhasil dibaca."
+                        } else {
+                            scope.launch {
+                                try {
+                                    withContext(Dispatchers.IO) {
+                                        database.historyDao().insertHistory(
+                                            HistoryEntity(
+                                                title = "Scan OCR",
+                                                content = result.text,
+                                                type = "SCAN OCR"
+                                            )
+                                        )
+                                    }
+                                    savedMessage =
+                                        "Hasil scan berhasil disimpan ke History."
+                                } catch (e: Exception) {
+                                    errorMessage =
+                                        "Hasil terbaca, tetapi gagal disimpan ke History."
+                                }
+                            }
                         }
+
                         loading = false
                     }
                     .addOnFailureListener { error ->
@@ -99,7 +134,7 @@ fun ScanScreen() {
         )
 
         Text(
-            text = "Ambil teks dari gambar menggunakan AI OCR.",
+            text = "Ambil teks dari gambar menggunakan OCR.",
             color = JokerGray
         )
 
@@ -109,7 +144,8 @@ fun ScanScreen() {
             onClick = {
                 imagePicker.launch("image/*")
             },
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth(),
+            enabled = !loading
         ) {
             Text("PILIH GAMBAR DARI GALERI")
         }
@@ -134,6 +170,14 @@ fun ScanScreen() {
             Text(
                 text = errorMessage,
                 color = JokerRed
+            )
+        }
+
+        if (savedMessage.isNotBlank()) {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = savedMessage,
+                color = JokerGreen
             )
         }
 
@@ -170,6 +214,7 @@ fun ScanScreen() {
             onClick = {
                 recognizedText = ""
                 errorMessage = ""
+                savedMessage = ""
                 selectedImage = null
             },
             modifier = Modifier.fillMaxWidth()
