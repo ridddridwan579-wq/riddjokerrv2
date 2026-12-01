@@ -11,16 +11,24 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
+import com.devridd.jokerv2.JokerApplication
+import com.devridd.jokerv2.data.local.HistoryEntity
 import com.devridd.jokerv2.data.local.PreferencesManager
 import com.devridd.jokerv2.data.local.SecureApiKeyStore
 import com.devridd.jokerv2.data.remote.AiRepository
 import com.devridd.jokerv2.ui.theme.*
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 fun TranslateScreen() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+
+    val database = remember {
+        (context.applicationContext as JokerApplication).database
+    }
 
     val preferences = remember {
         PreferencesManager(context)
@@ -45,6 +53,7 @@ fun TranslateScreen() {
     var targetLanguage by remember { mutableStateOf("Indonesia") }
     var loading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf("") }
+    var savedMessage by remember { mutableStateOf("") }
     var expanded by remember { mutableStateOf(false) }
 
     val languages = listOf(
@@ -81,7 +90,10 @@ fun TranslateScreen() {
 
         OutlinedTextField(
             value = sourceText,
-            onValueChange = { sourceText = it },
+            onValueChange = {
+                sourceText = it
+                savedMessage = ""
+            },
             modifier = Modifier.fillMaxWidth(),
             label = { Text("Teks yang ingin diterjemahkan") },
             minLines = 5
@@ -120,9 +132,11 @@ fun TranslateScreen() {
         Button(
             onClick = {
                 val text = sourceText.trim()
+
                 if (text.isNotBlank()) {
                     loading = true
                     errorMessage = ""
+                    savedMessage = ""
                     translatedText = ""
 
                     val prompt = """
@@ -141,8 +155,25 @@ fun TranslateScreen() {
                         )
 
                         result.fold(
-                            onSuccess = {
-                                translatedText = it
+                            onSuccess = { translation ->
+                                translatedText = translation
+
+                                try {
+                                    withContext(Dispatchers.IO) {
+                                        database.historyDao().insertHistory(
+                                            HistoryEntity(
+                                                title = "Terjemahan ke $targetLanguage",
+                                                content = translation,
+                                                type = "TRANSLATE"
+                                            )
+                                        )
+                                    }
+                                    savedMessage =
+                                        "Terjemahan berhasil disimpan ke History."
+                                } catch (e: Exception) {
+                                    errorMessage =
+                                        "Terjemahan berhasil, tetapi gagal disimpan ke History."
+                                }
                             },
                             onFailure = {
                                 errorMessage = it.message
@@ -170,6 +201,11 @@ fun TranslateScreen() {
         if (errorMessage.isNotBlank()) {
             Spacer(Modifier.height(12.dp))
             Text(errorMessage, color = JokerRed)
+        }
+
+        if (savedMessage.isNotBlank()) {
+            Spacer(Modifier.height(8.dp))
+            Text(savedMessage, color = JokerGreen)
         }
 
         Spacer(Modifier.height(18.dp))
@@ -206,6 +242,7 @@ fun TranslateScreen() {
                 sourceText = ""
                 translatedText = ""
                 errorMessage = ""
+                savedMessage = ""
             },
             modifier = Modifier.fillMaxWidth()
         ) {
