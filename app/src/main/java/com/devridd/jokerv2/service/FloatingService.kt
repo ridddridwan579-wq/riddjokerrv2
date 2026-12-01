@@ -6,7 +6,6 @@ import android.content.Intent
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
-import android.net.Uri
 import android.os.Build
 import android.os.IBinder
 import android.provider.Settings
@@ -17,14 +16,27 @@ import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import com.devridd.jokerv2.data.local.PreferencesManager
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.launch
 import kotlin.math.abs
 
 class FloatingService : Service() {
 
     private lateinit var windowManager: WindowManager
+    private lateinit var preferences: PreferencesManager
+
+    private val serviceScope =
+        CoroutineScope(SupervisorJob() + Dispatchers.Main)
+
     private var floatingView: LinearLayout? = null
     private var windowParams: WindowManager.LayoutParams? = null
     private var expanded = false
+    private var currentAlpha = 1f
 
     private var initialX = 0
     private var initialY = 0
@@ -40,6 +52,8 @@ class FloatingService : Service() {
     override fun onCreate() {
         super.onCreate()
 
+        preferences = PreferencesManager(this)
+
         if (!Settings.canDrawOverlays(this)) {
             Toast.makeText(
                 this,
@@ -53,6 +67,13 @@ class FloatingService : Service() {
         windowManager =
             getSystemService(WINDOW_SERVICE) as WindowManager
 
+        serviceScope.launch {
+            preferences.floatingAlpha.collect { alpha ->
+                currentAlpha = alpha.coerceIn(0.2f, 1f)
+                floatingView?.alpha = currentAlpha
+            }
+        }
+
         showFloatingPanel()
     }
 
@@ -60,7 +81,10 @@ class FloatingService : Service() {
         return (value * resources.displayMetrics.density).toInt()
     }
 
-    private fun rounded(color: Int, radius: Int): GradientDrawable {
+    private fun rounded(
+        color: Int,
+        radius: Int
+    ): GradientDrawable {
         return GradientDrawable().apply {
             setColor(color)
             cornerRadius = dp(radius).toFloat()
@@ -89,9 +113,7 @@ class FloatingService : Service() {
         val button = makeText(text, 13f, white).apply {
             background = rounded(surface, 12)
             isClickable = true
-            setOnClickListener {
-                action()
-            }
+            setOnClickListener { action() }
         }
 
         panel.addView(
@@ -111,6 +133,7 @@ class FloatingService : Service() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
+            alpha = currentAlpha
         }
 
         val bubble = makeText("J", 22f, Color.BLACK).apply {
@@ -133,13 +156,8 @@ class FloatingService : Service() {
             visibility = View.GONE
         }
 
-        panel.addView(
-            makeText("DEV RIDD JOKER", 16f, green)
-        )
-
-        panel.addView(
-            makeText("FLOATING ASSISTANT", 11f, Color.LTGRAY)
-        )
+        panel.addView(makeText("DEV RIDD JOKER", 16f, green))
+        panel.addView(makeText("FLOATING ASSISTANT", 11f, Color.LTGRAY))
 
         addPanelButton(panel, "BUKA APLIKASI JOKER") {
             openJoker()
@@ -212,14 +230,11 @@ class FloatingService : Service() {
                         windowManager.updateViewLayout(root, params)
                     } catch (_: Exception) {
                     }
-
                     true
                 }
 
                 MotionEvent.ACTION_UP -> {
-                    if (!moved) {
-                        togglePanel(panel)
-                    }
+                    if (!moved) togglePanel(panel)
                     true
                 }
 
@@ -270,7 +285,6 @@ class FloatingService : Service() {
             ).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
-
             startActivity(intent)
         } catch (_: Exception) {
             Toast.makeText(
@@ -286,11 +300,16 @@ class FloatingService : Service() {
             addCategory(Intent.CATEGORY_HOME)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-
         startActivity(intent)
     }
 
     override fun onDestroy() {
+        serviceScope.cancel()
+
+        serviceScope.launch {
+            preferences.setFloatingEnabled(false)
+        }
+
         floatingView?.let {
             try {
                 windowManager.removeView(it)
