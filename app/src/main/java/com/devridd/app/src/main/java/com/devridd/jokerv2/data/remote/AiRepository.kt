@@ -3,6 +3,7 @@ package com.devridd.jokerv2.data.remote
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -10,6 +11,7 @@ import java.net.URL
 class AiRepository(
     private val apiKeyProvider: (String) -> String?
 ) {
+
     suspend fun ask(
         provider: String,
         question: String
@@ -29,6 +31,7 @@ class AiRepository(
 
     private fun askGemini(question: String): String {
         val key = apiKeyProvider("Gemini")
+            ?.takeIf { it.isNotBlank() }
             ?: error("API Key Gemini belum diatur.")
 
         val url = URL(
@@ -38,10 +41,10 @@ class AiRepository(
         val body = JSONObject()
             .put(
                 "contents",
-                org.json.JSONArray().put(
+                JSONArray().put(
                     JSONObject().put(
                         "parts",
-                        org.json.JSONArray().put(
+                        JSONArray().put(
                             JSONObject().put("text", question)
                         )
                     )
@@ -50,14 +53,13 @@ class AiRepository(
 
         val response = request(
             url = url,
-            method = "POST",
             body = body,
             headers = mapOf("x-goog-api-key" to key)
         )
 
         return response
-            .getJSONObject("candidates")
-            .getJSONObject(0.toString())
+            .getJSONArray("candidates")
+            .getJSONObject(0)
             .getJSONObject("content")
             .getJSONArray("parts")
             .getJSONObject(0)
@@ -66,13 +68,14 @@ class AiRepository(
 
     private fun askOpenAI(question: String): String {
         val key = apiKeyProvider("OpenAI")
+            ?.takeIf { it.isNotBlank() }
             ?: error("API Key OpenAI belum diatur.")
 
         val body = JSONObject()
             .put("model", "gpt-4o-mini")
             .put(
                 "messages",
-                org.json.JSONArray().put(
+                JSONArray().put(
                     JSONObject()
                         .put("role", "user")
                         .put("content", question)
@@ -81,7 +84,6 @@ class AiRepository(
 
         val response = request(
             url = URL("https://api.openai.com/v1/chat/completions"),
-            method = "POST",
             body = body,
             headers = mapOf("Authorization" to "Bearer $key")
         )
@@ -95,17 +97,17 @@ class AiRepository(
 
     private fun request(
         url: URL,
-        method: String,
         body: JSONObject,
         headers: Map<String, String>
     ): JSONObject {
         val connection = url.openConnection() as HttpURLConnection
 
         try {
-            connection.requestMethod = method
+            connection.requestMethod = "POST"
             connection.connectTimeout = 15000
             connection.readTimeout = 90000
             connection.doOutput = true
+
             connection.setRequestProperty(
                 "Content-Type",
                 "application/json"
@@ -120,21 +122,23 @@ class AiRepository(
             }
 
             val status = connection.responseCode
+
             val stream = if (status in 200..299) {
                 connection.inputStream
             } else {
                 connection.errorStream
             }
 
-            val text = stream.bufferedReader().use {
+            val responseText = stream.bufferedReader().use {
                 it.readText()
             }
 
             if (status !in 200..299) {
-                error("Permintaan AI gagal ($status): $text")
+                error("Permintaan AI gagal ($status): $responseText")
             }
 
-            return JSONObject(text)
+            return JSONObject(responseText)
+
         } finally {
             connection.disconnect()
         }
