@@ -4,7 +4,6 @@ package com.devridd.jokerv2.ui.floating
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
-import androidx.activity.compose.LifecycleEventEffect
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -13,12 +12,16 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import com.devridd.jokerv2.service.FloatingService
 import com.devridd.jokerv2.ui.theme.*
 
 @Composable
 fun FloatingControlScreen() {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
 
     var hasPermission by remember {
         mutableStateOf(Settings.canDrawOverlays(context))
@@ -28,8 +31,18 @@ fun FloatingControlScreen() {
         mutableStateOf(false)
     }
 
-    LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
-        hasPermission = Settings.canDrawOverlays(context)
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                hasPermission = Settings.canDrawOverlays(context)
+            }
+        }
+
+        lifecycleOwner.lifecycle.addObserver(observer)
+
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
     }
 
     Column(
@@ -89,8 +102,7 @@ fun FloatingControlScreen() {
 
                 OutlinedButton(
                     onClick = {
-                        hasPermission =
-                            Settings.canDrawOverlays(context)
+                        hasPermission = Settings.canDrawOverlays(context)
                     },
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -114,16 +126,12 @@ fun FloatingControlScreen() {
 
                 Button(
                     onClick = {
-                        hasPermission =
-                            Settings.canDrawOverlays(context)
+                        hasPermission = Settings.canDrawOverlays(context)
 
                         if (hasPermission) {
                             try {
                                 context.startService(
-                                    Intent(
-                                        context,
-                                        FloatingService::class.java
-                                    )
+                                    Intent(context, FloatingService::class.java)
                                 )
                                 running = true
                             } catch (e: Exception) {
@@ -140,10 +148,7 @@ fun FloatingControlScreen() {
                 OutlinedButton(
                     onClick = {
                         context.stopService(
-                            Intent(
-                                context,
-                                FloatingService::class.java
-                            )
+                            Intent(context, FloatingService::class.java)
                         )
                         running = false
                     },
