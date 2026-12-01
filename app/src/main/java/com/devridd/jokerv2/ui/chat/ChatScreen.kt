@@ -13,11 +13,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
+import com.devridd.jokerv2.JokerApplication
 import com.devridd.jokerv2.data.local.SecureApiKeyStore
 import com.devridd.jokerv2.data.local.PreferencesManager
+import com.devridd.jokerv2.data.local.HistoryEntity
 import com.devridd.jokerv2.data.remote.AiRepository
 import com.devridd.jokerv2.ui.theme.*
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private data class ChatItem(
     val question: String,
@@ -30,6 +34,10 @@ fun ChatScreen() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
+
+    val database = remember {
+        (context.applicationContext as JokerApplication).database
+    }
 
     val keyStore = remember {
         SecureApiKeyStore(context)
@@ -189,6 +197,21 @@ fun ChatScreen() {
                                         isUser = false
                                     )
                                 )
+
+                                try {
+                                    withContext(Dispatchers.IO) {
+                                        database.historyDao().insertHistory(
+                                            HistoryEntity(
+                                                title = prompt.take(60),
+                                                content = answer,
+                                                type = "AI CHAT"
+                                            )
+                                        )
+                                    }
+                                } catch (e: Exception) {
+                                    errorMessage =
+                                        "Jawaban berhasil, tetapi gagal disimpan ke riwayat."
+                                }
                             },
                             onFailure = { error ->
                                 errorMessage = error.message
