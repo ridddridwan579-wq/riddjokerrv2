@@ -21,6 +21,10 @@ class PreferencesManager(private val context: Context) {
         val FLOATING_ENABLED = booleanPreferencesKey("floating_enabled")
         val AI_PROVIDER = stringPreferencesKey("ai_provider")
         val FLOATING_ALPHA = floatPreferencesKey("floating_alpha")
+
+        val AI_NAME = stringPreferencesKey("ai_name")
+        val AI_RESPONSE_STYLE = stringPreferencesKey("ai_response_style")
+        val AI_LANGUAGE = stringPreferencesKey("ai_language")
     }
 
     val autoAnswer: Flow<Boolean> =
@@ -34,6 +38,15 @@ class PreferencesManager(private val context: Context) {
 
     val floatingAlpha: Flow<Float> =
         context.dataStore.data.map { it[FLOATING_ALPHA] ?: 1f }
+
+    val aiName: Flow<String> =
+        context.dataStore.data.map { it[AI_NAME] ?: "JOKER AI" }
+
+    val aiResponseStyle: Flow<String> =
+        context.dataStore.data.map { it[AI_RESPONSE_STYLE] ?: "Seimbang" }
+
+    val aiLanguage: Flow<String> =
+        context.dataStore.data.map { it[AI_LANGUAGE] ?: "Indonesia" }
 
     suspend fun setAutoAnswer(value: Boolean) {
         context.dataStore.edit { it[AUTO_ANSWER] = value }
@@ -50,6 +63,24 @@ class PreferencesManager(private val context: Context) {
     suspend fun setFloatingAlpha(value: Float) {
         context.dataStore.edit {
             it[FLOATING_ALPHA] = value.coerceIn(0.2f, 1f)
+        }
+    }
+
+    suspend fun setAiName(value: String) {
+        context.dataStore.edit {
+            it[AI_NAME] = value.trim().ifBlank { "JOKER AI" }
+        }
+    }
+
+    suspend fun setAiResponseStyle(value: String) {
+        context.dataStore.edit {
+            it[AI_RESPONSE_STYLE] = value
+        }
+    }
+
+    suspend fun setAiLanguage(value: String) {
+        context.dataStore.edit {
+            it[AI_LANGUAGE] = value
         }
     }
 }
