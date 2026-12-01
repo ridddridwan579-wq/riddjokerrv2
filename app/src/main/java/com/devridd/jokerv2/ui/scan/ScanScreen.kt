@@ -16,6 +16,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.devridd.jokerv2.JokerApplication
 import com.devridd.jokerv2.data.local.HistoryEntity
+import com.devridd.jokerv2.data.local.PreferencesManager
+import com.devridd.jokerv2.data.remote.AiRepository
+import com.devridd.jokerv2.data.remote.SecureApiKeyStore
 import com.devridd.jokerv2.ui.theme.*
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
@@ -33,13 +36,41 @@ fun ScanScreen() {
         (context.applicationContext as JokerApplication).database
     }
 
+    val preferences = remember {
+        PreferencesManager(context)
+    }
+
+    val apiKeyStore = remember {
+        SecureApiKeyStore(context)
+    }
+
+    val repository = remember {
+        AiRepository { provider ->
+            apiKeyStore.getApiKey(provider)
+        }
+    }
+
+    val provider by preferences.aiProvider.collectAsState(
+        initial = "Gemini"
+    )
+
+    val autoAnswer by preferences.autoAnswer.collectAsState(
+        initial = false
+    )
+
     var selectedImage by remember {
         mutableStateOf<Uri?>(null)
     }
     var recognizedText by remember {
         mutableStateOf("")
     }
+    var answerText by remember {
+        mutableStateOf("")
+    }
     var loading by remember {
+        mutableStateOf(false)
+    }
+    var answering by remember {
         mutableStateOf(false)
     }
     var errorMessage by remember {
@@ -61,29 +92,66 @@ fun ScanScreen() {
         }
     }
 
+    fun answerQuestion(question: String) {
+        if (question.isBlank()) return
+
+        answering = true
+        answerText = ""
+        errorMessage = ""
+
+        scope.launch {
+            val result = repository.ask(
+                provider,
+                "Jawab soal berikut dengan benar dan jelaskan langkah-langkahnya secara singkat:\n\n$question"
+            )
+
+            result.onSuccess { answer ->
+                answerText = answer
+
+                try {
+                    withContext(Dispatchers.IO) {
+                        database.historyDao().insertHistory(
+                            HistoryEntity(
+                                title = "Jawaban AI dari Scan",
+                                content = "SOAL:\n$question\n\nJAWABAN:\n$answer",
+                                type = "AUTO ANSWER"
+                            )
+                        )
+                    }
+                    savedMessage = "Soal dan jawaban berhasil disimpan ke History."
+                } catch (_: Exception) {
+                    savedMessage = "Jawaban berhasil, tetapi gagal disimpan ke History."
+                }
+            }.onFailure { error ->
+                errorMessage = error.message
+                    ?: "Gagal mendapatkan jawaban AI."
+            }
+
+            answering = false
+        }
+    }
+
     val imagePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
     ) { uri ->
         if (uri != null) {
             selectedImage = uri
             recognizedText = ""
+            answerText = ""
             errorMessage = ""
             savedMessage = ""
             loading = true
 
             try {
-                val image = InputImage.fromFilePath(
-                    context,
-                    uri
-                )
+                val image = InputImage.fromFilePath(context, uri)
 
                 recognizer.process(image)
                     .addOnSuccessListener { result ->
                         recognizedText = result.text
 
                         if (result.text.isBlank()) {
-                            errorMessage =
-                                "Tidak ada teks yang berhasil dibaca."
+                            errorMessage = "Tidak ada teks yang berhasil dibaca."
+                            loading = false
                         } else {
                             scope.launch {
                                 try {
@@ -96,16 +164,18 @@ fun ScanScreen() {
                                             )
                                         )
                                     }
-                                    savedMessage =
-                                        "Hasil scan berhasil disimpan ke History."
-                                } catch (e: Exception) {
-                                    errorMessage =
-                                        "Hasil terbaca, tetapi gagal disimpan ke History."
+                                    savedMessage = "Hasil scan berhasil disimpan ke History."
+                                } catch (_: Exception) {
+                                    savedMessage = "Teks terbaca, tetapi gagal disimpan ke History."
+                                }
+
+                                loading = false
+
+                                if (autoAnswer) {
+                                    answerQuestion(result.text)
                                 }
                             }
                         }
-
-                        loading = false
                     }
                     .addOnFailureListener { error ->
                         errorMessage = error.message
@@ -134,18 +204,46 @@ fun ScanScreen() {
         )
 
         Text(
-            text = "Ambil teks dari gambar menggunakan OCR.",
+            text = "Scan gambar dan jawab soal otomatis menggunakan AI.",
             color = JokerGray
         )
 
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(12.dp))
+
+        Card(
+            colors = CardDefaults.cardColors(
+                containerColor = JokerSurface
+            ),
+            shape = RoundedCornerShape(12.dp)
+        ) {
+            Column(Modifier.padding(12.dp)) {
+                Text(
+                    text = "AUTO ANSWER",
+                    color = JokerGreen,
+                    style = MaterialTheme.typography.titleMedium
+                )
+                Text(
+                    text = if (autoAnswer)
+                        "Aktif: AI otomatis menjawab setelah scan."
+                    else
+                        "Nonaktif: hasil scan hanya menampilkan teks.",
+                    color = JokerWhite
+                )
+                Text(
+                    text = "Provider AI: $provider",
+                    color = JokerGray
+                )
+            }
+        }
+
+        Spacer(Modifier.height(16.dp))
 
         Button(
             onClick = {
                 imagePicker.launch("image/*")
             },
             modifier = Modifier.fillMaxWidth(),
-            enabled = !loading
+            enabled = !loading && !answering
         ) {
             Text("PILIH GAMBAR DARI GALERI")
         }
@@ -160,25 +258,24 @@ fun ScanScreen() {
         }
 
         if (loading) {
-            Spacer(Modifier.height(12.dp))
             CircularProgressIndicator(color = JokerGreen)
             Text("Sedang membaca teks...", color = JokerGray)
         }
 
+        if (answering) {
+            Spacer(Modifier.height(12.dp))
+            CircularProgressIndicator(color = JokerGreen)
+            Text("AI sedang menjawab soal...", color = JokerGray)
+        }
+
         if (errorMessage.isNotBlank()) {
             Spacer(Modifier.height(12.dp))
-            Text(
-                text = errorMessage,
-                color = JokerRed
-            )
+            Text(errorMessage, color = JokerRed)
         }
 
         if (savedMessage.isNotBlank()) {
             Spacer(Modifier.height(8.dp))
-            Text(
-                text = savedMessage,
-                color = JokerGreen
-            )
+            Text(savedMessage, color = JokerGreen)
         }
 
         Spacer(Modifier.height(16.dp))
@@ -200,11 +297,52 @@ fun ScanScreen() {
                 Spacer(Modifier.height(12.dp))
 
                 Text(
-                    text = if (recognizedText.isBlank())
+                    text = recognizedText.ifBlank {
                         "Hasil teks akan muncul di sini."
-                    else recognizedText,
+                    },
                     color = JokerWhite
                 )
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        if (recognizedText.isNotBlank() && !autoAnswer) {
+            Button(
+                onClick = {
+                    answerQuestion(recognizedText)
+                },
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !answering
+            ) {
+                Text("JAWAB DENGAN AI")
+            }
+        }
+
+        if (answerText.isNotBlank()) {
+            Spacer(Modifier.height(12.dp))
+
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = JokerSurface
+                )
+            ) {
+                Column(Modifier.padding(16.dp)) {
+                    Text(
+                        text = "JAWABAN AI",
+                        color = JokerGreen,
+                        style = MaterialTheme.typography.titleMedium
+                    )
+
+                    Spacer(Modifier.height(12.dp))
+
+                    Text(
+                        text = answerText,
+                        color = JokerWhite
+                    )
+                }
             }
         }
 
@@ -213,6 +351,7 @@ fun ScanScreen() {
         OutlinedButton(
             onClick = {
                 recognizedText = ""
+                answerText = ""
                 errorMessage = ""
                 savedMessage = ""
                 selectedImage = null
